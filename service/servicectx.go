@@ -45,7 +45,9 @@ func NewServiceContext(
 		Meta: *mt,
 	}
 	for _, o := range so {
-		o(&sc)
+		if err := o(&sc); err != nil {
+			return nil, err
+		}
 	}
 	sc.SetEventSubject()
 	return &sc, nil

@@ -26,7 +26,7 @@ type (
 	MetaOption func(do *Meta) error
 )
 
-func NewMeta(mo ...MetaOption) *Meta {
+func NewMeta(mo ...MetaOption) (*Meta, error) {
 	mt := Meta{}
 	if mt.Lock == nil {
 		mt.Lock = &sync.RWMutex{}
@@ -36,7 +36,9 @@ func NewMeta(mo ...MetaOption) *Meta {
 	mv := vm.NewExternalLock[string, any]()
 	mt.miscVar = mv
 	for _, o := range mo {
-		o(&mt)
+		if err := o(&mt); err != nil {
+			return nil, err
+		}
 	}
 	if mt.ApplicationID == "" {
 		mt.ApplicationID = "DEFAULT"
@@ -48,11 +50,11 @@ func NewMeta(mo ...MetaOption) *Meta {
 		mt.LibraryID = "DEFAULT"
 	}
 	mt.SetEventSubject() // Internally update event subject
-	return &mt
+	return &mt, nil
 }
 
 // Copy copies an existeng meta and then updates members via MetaOptions
-func Copy(m *Meta, mo ...MetaOption) *Meta {
+func Copy(m *Meta, mo ...MetaOption) (*Meta, error) {
 	mt := Meta{
 		ApplicationID: m.ApplicationID,
 		ServiceID:     m.ServiceID,
@@ -63,10 +65,12 @@ func Copy(m *Meta, mo ...MetaOption) *Meta {
 		config:        m.config,
 	}
 	for _, o := range mo {
-		o(&mt)
+		if err := o(&mt); err != nil {
+			return nil, err
+		}
 	}
 	m.SetEventSubject() // Internally update event subject
-	return &mt
+	return &mt, nil
 }
 
 // GetVarToType returns the value to a specified type.

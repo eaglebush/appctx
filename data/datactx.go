@@ -36,14 +36,16 @@ func NewDataContext(
 		Meta: *mt,
 	}
 	for _, o := range do {
-		o(&dc)
+		if err := o(&dc); err != nil {
+			return nil, err
+		}
 	}
 	dc.SetEventSubject() // Internally update event subject
 	return &dc, nil
 }
 
 // Copy copies a DataContext and set DataOptions
-func Copy(dc DataContext, do ...DataOption) *DataContext {
+func Copy(dc DataContext, do ...DataOption) (*DataContext, error) {
 	newDC := DataContext{
 		Meta:           dc.Meta,
 		DataInfo:       dc.DataInfo,
@@ -54,10 +56,12 @@ func Copy(dc DataContext, do ...DataOption) *DataContext {
 		ResultPrefix:   dc.ResultPrefix,
 	}
 	for _, o := range do {
-		o(&newDC)
+		if err := o(&newDC); err != nil {
+			return nil, err
+		}
 	}
 	newDC.SetEventSubject() // Internally update event subject
-	return &newDC
+	return &newDC, nil
 }
 
 // WithContext sets the context of the returned DataContext without affecting the original context

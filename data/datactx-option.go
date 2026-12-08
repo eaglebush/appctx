@@ -14,7 +14,11 @@ type DataOption func(so *DataContext) error
 // Meta copies the application context to the data context
 func Meta(m *appctx.Meta) DataOption {
 	return func(dc *DataContext) error {
-		dc.Meta = *appctx.Copy(m)
+		meta, err := appctx.Copy(m)
+		if err != nil {
+			return err
+		}
+		dc.Meta = *meta
 		return nil
 	}
 }
@@ -63,7 +67,9 @@ func Context(ctx context.Context) DataOption {
 func DataInfo(dain ...datainfo.DataOption) DataOption {
 	return func(dc *DataContext) error {
 		for _, o := range dain {
-			o(&dc.DataInfo)
+			if err := o(&dc.DataInfo); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
