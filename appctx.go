@@ -2,11 +2,10 @@ package appctx
 
 import (
 	"errors"
+	"maps"
 	"sync"
 
 	cfg "github.com/eaglebush/config"
-	vm "github.com/eaglebush/valuemap"
-	evt "github.com/stdutil/event"
 )
 
 var (
@@ -17,106 +16,70 @@ type (
 	Meta struct {
 		ApplicationID string
 		ServiceID     string
-		LibraryID     string
-		EventSubject  *evt.EventSubject // Event subject for event generation
-		Lock          *sync.RWMutex
-		miscVar       *vm.ValueMap[string, any]
+		miscVar       map[string]any
 		config        *cfg.Configuration
+		lock          *sync.RWMutex
 	}
 	MetaOption func(do *Meta) error
 )
 
 func NewMeta(mo ...MetaOption) (*Meta, error) {
-	mt := Meta{}
-	if mt.Lock == nil {
-		mt.Lock = &sync.RWMutex{}
+	mt := Meta{
+		lock:          &sync.RWMutex{},
+		miscVar:       make(map[string]any),
+		ApplicationID: "DEFAULT",
+		ServiceID:     "DEFAULT",
 	}
-	// Create a value map that requires external lock
-	// The Lock field will take care of it
-	mv := vm.NewExternalLock[string, any]()
-	mt.miscVar = mv
 	for _, o := range mo {
 		if err := o(&mt); err != nil {
 			return nil, err
 		}
 	}
-	if mt.ApplicationID == "" {
-		mt.ApplicationID = "DEFAULT"
-	}
-	if mt.ServiceID == "" {
-		mt.ServiceID = "DEFAULT"
-	}
-	if mt.LibraryID == "" {
-		mt.LibraryID = "DEFAULT"
-	}
-	mt.SetEventSubject() // Internally update event subject
 	return &mt, nil
 }
 
 // Copy copies an existeng meta and then updates members via MetaOptions
 func Copy(m *Meta, mo ...MetaOption) (*Meta, error) {
 	mt := Meta{
+		lock:          &sync.RWMutex{}, // This new copy initializes its own lock
 		ApplicationID: m.ApplicationID,
 		ServiceID:     m.ServiceID,
-		LibraryID:     m.LibraryID,
-		EventSubject:  m.EventSubject,
-		Lock:          m.Lock,
-		miscVar:       m.miscVar.Clone(m.Lock),
 		config:        m.config,
 	}
+
+	// We use the source Meta's lock to prevent map access errors
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	maps.Copy(mt.miscVar, m.miscVar)
 	for _, o := range mo {
 		if err := o(&mt); err != nil {
 			return nil, err
 		}
 	}
-	m.SetEventSubject() // Internally update event subject
 	return &mt, nil
 }
 
-// GetVarToType returns the value to a specified type.
-//
-// If the map is nil, name does not exist or invalid return type, this will return the zero value of the type indicated
-func GetVarToType[T any](rw *sync.RWMutex, miscVar *vm.ValueMap[string, any], name string) T {
-	var def T
-	if rw == nil || miscVar == nil {
-		return def
-	}
-	v, ok := miscVar.Get(rw, name)
-	if !ok {
-		return def
-	}
-	value, ok := v.(T)
-	if !ok {
-		return def
-	}
-	return value
-}
-
-// GetVarMap returns the initialized map pointer for static call use
-func (mt *Meta) GetVarMap() *vm.ValueMap[string, any] {
-	return mt.miscVar
-}
-
 // GetVar gets the miscellaneous variable value. If it is not found, nil is returned
-func (mt *Meta) GetVar(name string) any {
-	value, ok := mt.miscVar.Get(mt.Lock, name)
+func (mt *Meta) GetVar[T any](name string) T {
+	var def T
+	mt.lock.RLock()
+	defer mt.lock.RUnlock()
+	value, ok := mt.miscVar[name]
 	if !ok {
-		return nil
+		return def
 	}
-	return value
+	v, ok := value.(T)
+	if !ok {
+		return def
+	}
+	return v
 }
 
 // SetVar sets a miscellaneous variable to a value
-func (mt *Meta) SetVar(name string, value any) {
-	mt.miscVar.Set(mt.Lock, name, value)
-}
-
-// SetEventSubject sets or refreshes the event subject via parameters
-func (mt *Meta) SetEventSubject() {
-	if mt.EventSubject == nil {
-		mt.EventSubject = &evt.EventSubject{}
-	}
-	*mt.EventSubject = evt.NewEventSubjectBase(mt.ApplicationID, mt.ServiceID, mt.LibraryID)
+func (mt *Meta) SetVar[T any](name string, value T) {
+	mt.lock.Lock()
+	defer mt.lock.Unlock()
+	mt.miscVar[name] = value
 }
 
 // GetConfig returns a verified configuration

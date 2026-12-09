@@ -74,3 +74,11 @@ func DataInfo(dain ...datainfo.DataOption) DataOption {
 		return nil
 	}
 }
+
+// LibraryID sets the library id
+func LibraryID(id string) DataOption {
+	return func(dc *DataContext) error {
+		dc.LibraryID = id
+		return nil
+	}
+}

@@ -49,7 +49,6 @@ func NewServiceContext(
 			return nil, err
 		}
 	}
-	sc.SetEventSubject()
 	return &sc, nil
 }
 

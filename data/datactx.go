@@ -12,6 +12,7 @@ import (
 	"github.com/eaglebush/appctx"
 	ck "github.com/eaglebush/cachekit"
 	di "github.com/eaglebush/datainfo"
+	evt "github.com/stdutil/event"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -33,6 +34,8 @@ type (
 		Cache          ck.Cache
 		CacheKeyPrefix string
 		CacheDuration  time.Duration
+		EventSubject   *evt.EventSubject // Event subject for event generation
+		LibraryID      string
 		ResultPrefix   string
 		cacheSF        *singleflight.Group
 		cacheSFOnce    *sync.Once
@@ -75,8 +78,12 @@ func NewDataContext(
 
 // Copy copies a DataContext and set DataOptions
 func Copy(dc DataContext, do ...DataOption) (*DataContext, error) {
+	m, err := appctx.Copy(&dc.Meta)
+	if err != nil {
+		return nil, err
+	}
 	newDC := DataContext{
-		Meta:           dc.Meta,
+		Meta:           *m,
 		DataInfo:       dc.DataInfo,
 		Context:        dc.Context,
 		Cache:          dc.Cache,
@@ -84,6 +91,7 @@ func Copy(dc DataContext, do ...DataOption) (*DataContext, error) {
 		CacheDuration:  dc.CacheDuration,
 		ResultPrefix:   dc.ResultPrefix,
 	}
+
 	for _, o := range do {
 		if err := o(&newDC); err != nil {
 			return nil, err
@@ -105,27 +113,32 @@ func Transform(ctx DataContext, libraryId string) DataContext {
 		lid = strings.ToLower(strings.TrimSpace(libraryId))
 	}
 
-	m, _ := appctx.Copy(&ctx.Meta, appctx.LibraryID(lid))
+	m, _ := appctx.Copy(&ctx.Meta)
 
 	// Analyze the library id, separate words and capitalize each word and assemble
 	cp := ""
 	words := strings.Split(lid, "-")
 	enTitle := cases.Title(language.English)
-
-	if len(words) == 1 {
-		cp = enTitle.String(lid)
-	} else {
-		for _, word := range words {
-			cp += enTitle.String(word)
-		}
+	for _, word := range words {
+		cp += enTitle.String(word)
 	}
+
 	dc, _ := Copy(
 		ctx,
 		Meta(m),
+		LibraryID(lid),
 		CacheKeyPrefix(m.ApplicationID+"-"+cp),
 		ResultPrefix(m.ServiceID+"."+lid),
 	)
 	return *dc
+}
+
+// SetEventSubject sets or refreshes the event subject via parameters
+func (obj *DataContext) SetEventSubject() {
+	if obj.EventSubject == nil {
+		obj.EventSubject = &evt.EventSubject{}
+	}
+	*obj.EventSubject = evt.NewEventSubjectBase(obj.ApplicationID, obj.ServiceID, obj.LibraryID)
 }
 
 // WithContext sets the context of the returned DataContext without affecting the original context
