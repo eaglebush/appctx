@@ -78,10 +78,7 @@ func Copy(m *Meta, mo ...MetaOption) (*Meta, error) {
 // If the map is nil, name does not exist or invalid return type, this will return the zero value of the type indicated
 func GetVarToType[T any](rw *sync.RWMutex, miscVar *vm.ValueMap[string, any], name string) T {
 	var def T
-	if rw == nil {
-		return def
-	}
-	if miscVar == nil {
+	if rw == nil || miscVar == nil {
 		return def
 	}
 	v, ok := miscVar.Get(rw, name)
