@@ -66,6 +66,8 @@ func NewDataContext(
 	dc := DataContext{
 		Meta:          *mt,
 		CacheDuration: CACHE_DURATION,
+		cacheSF:       &singleflight.Group{},
+		cacheSFOnce:   &sync.Once{},
 	}
 	for _, o := range do {
 		if err := o(&dc); err != nil {
@@ -90,6 +92,8 @@ func Copy(dc DataContext, do ...DataOption) (*DataContext, error) {
 		CacheKeyPrefix: dc.CacheKeyPrefix,
 		CacheDuration:  dc.CacheDuration,
 		ResultPrefix:   dc.ResultPrefix,
+		cacheSF:        &singleflight.Group{},
+		cacheSFOnce:    &sync.Once{},
 	}
 
 	for _, o := range do {
