@@ -45,6 +45,7 @@ func Copy(m *Meta, mo ...MetaOption) (*Meta, error) {
 		ApplicationID: m.ApplicationID,
 		ServiceID:     m.ServiceID,
 		config:        m.config,
+		miscVar:       map[string]any{},
 	}
 
 	// We use the source Meta's lock to prevent map access errors
