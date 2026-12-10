@@ -151,7 +151,7 @@ func (obj *DataContext) WithContext(ctx context.Context) DataContext {
 // CacheGetJson retrieves JSON data from cache and converts it to the desired type
 func (obj *DataContext) CacheGetJson[T any](key string) (T, error) {
 	var data T
-	if obj.Cache == nil {
+	if !ck.OK(obj.Cache) {
 		return data, ErrCacheUnset
 	}
 	if key == "" {
@@ -176,7 +176,7 @@ func (obj *DataContext) CacheGetJson[T any](key string) (T, error) {
 // If the exp is 0, it will use a default of 3 seconds
 // If the exp is -1, it will not set an expiration
 func (obj *DataContext) CacheSetJson[T any](key string, data T, exp int) error {
-	if obj.Cache == nil {
+	if !ck.OK(obj.Cache) {
 		return ErrCacheUnset
 	}
 	if key == "" {
@@ -222,7 +222,7 @@ func (obj *DataContext) CacheGetOrLoadJson[T any](
 	}
 
 	sf := obj.sf()
-	cacheNotOk := obj.Cache == nil
+	cacheNotOk := !ck.OK(obj.Cache)
 
 	// If exp is set to zero, disable cache retrieval
 	// This will load data from database

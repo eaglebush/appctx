@@ -3,8 +3,8 @@ module github.com/eaglebush/appctx
 go 1.27.0
 
 require (
-	github.com/eaglebush/cachekit v0.1.0
-	github.com/eaglebush/config v0.1.8
+	github.com/eaglebush/cachekit v0.1.1
+	github.com/eaglebush/config v0.1.9
 	github.com/eaglebush/datainfo v0.1.0
 	github.com/stdutil/event v0.1.0
 	github.com/stdutil/log v0.1.3
