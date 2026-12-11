@@ -33,7 +33,7 @@ type ServiceContext struct {
 	respondBytesFunc  func(data []byte, fileExt string, w http.ResponseWriter, r *http.Request) error                             // RespondBytes function
 	respondDirectFunc func(src io.ReadCloser, w http.ResponseWriter, r *http.Request, mime string, size int64, etag string) error // RespondDirect function
 	topic             *sync.Map
-	idemLockMilliSecs int
+	idemLock          int
 }
 
 type TokenHandlingInfo struct {
@@ -127,7 +127,7 @@ func (cs *ServiceContext) RemoveTopic(key string) {
 //
 // This method is disabled if IdempotencyLockMilliSecs is zero. To enable, set the cache and the lock to non-zero.
 func (cs *ServiceContext) StoreFirstTry[T any](r *http.Request, value T) {
-	if cs.idemLockMilliSecs == 0 || !ck.OK(cs.Cache) {
+	if cs.idemLock == 0 || !ck.OK(cs.Cache) {
 		return
 	}
 	var idKey string
@@ -141,14 +141,14 @@ func (cs *ServiceContext) StoreFirstTry[T any](r *http.Request, value T) {
 	}
 	keyPrefix := strings.ReplaceAll(cs.ApplicationID, ":", "_")
 	cacheKey := keyPrefix + ":" + idKey + "-value"
-	_ = cs.Cache.Set(cacheKey, b, int(time.Duration(cs.idemLockMilliSecs)*time.Millisecond))
+	_ = cs.Cache.Set(cacheKey, b, int(time.Duration(cs.idemLock)*time.Millisecond))
 }
 
 // IsUnsolicitedRetry checks if the request is an unsolicited retry (i.e., the idempotency key already exists)
 //
 // This method returns false and nil if IdempotencyLockMilliSecs is zero. To enable, set the cache and the lock to non-zero.
 func (cs *ServiceContext) IsUnsolicitedRetry[T any](r *http.Request) (bool, T) {
-	if cs.idemLockMilliSecs == 0 || !ck.OK(cs.Cache) {
+	if cs.idemLock == 0 || !ck.OK(cs.Cache) {
 		return false, *new(T)
 	}
 	var idKey string
@@ -165,7 +165,7 @@ func (cs *ServiceContext) IsUnsolicitedRetry[T any](r *http.Request) (bool, T) {
 	errSet := cs.Cache.SetCond(
 		cacheKey,
 		[]byte("processed"),
-		int(time.Duration(cs.idemLockMilliSecs)*time.Millisecond),
+		int(time.Duration(cs.idemLock)*time.Millisecond),
 		true,
 	)
 
