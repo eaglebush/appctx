@@ -1,10 +1,13 @@
 package servicectx
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/eaglebush/appctx"
 	ck "github.com/eaglebush/cachekit"
@@ -30,6 +33,7 @@ type ServiceContext struct {
 	respondBytesFunc  func(data []byte, fileExt string, w http.ResponseWriter, r *http.Request) error                             // RespondBytes function
 	respondDirectFunc func(src io.ReadCloser, w http.ResponseWriter, r *http.Request, mime string, size int64, etag string) error // RespondDirect function
 	topic             *sync.Map
+	idemLockMilliSecs int
 }
 
 type TokenHandlingInfo struct {
@@ -117,4 +121,66 @@ func (cs *ServiceContext) GetTopic[T any](key string) (T, error) {
 // RemoveTopic deletes a topic by key
 func (cs *ServiceContext) RemoveTopic(key string) {
 	cs.topic.Delete(key)
+}
+
+// StoreFirstTry stores the first try of an idempotent request in the cache
+//
+// This method is disabled if IdempotencyLockMilliSecs is zero. To enable, set the cache and the lock to non-zero.
+func (cs *ServiceContext) StoreFirstTry[T any](r *http.Request, value T) {
+	if cs.idemLockMilliSecs == 0 || !ck.OK(cs.Cache) {
+		return
+	}
+	var idKey string
+	if idKey = r.Header.Get("Idempotency-Key"); idKey == "" {
+		return
+	}
+
+	b, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	keyPrefix := strings.ReplaceAll(cs.ApplicationID, ":", "_")
+	cacheKey := keyPrefix + ":" + idKey + "-value"
+	_ = cs.Cache.Set(cacheKey, b, int(time.Duration(cs.idemLockMilliSecs)*time.Millisecond))
+}
+
+// IsUnsolicitedRetry checks if the request is an unsolicited retry (i.e., the idempotency key already exists)
+//
+// This method returns false and nil if IdempotencyLockMilliSecs is zero. To enable, set the cache and the lock to non-zero.
+func (cs *ServiceContext) IsUnsolicitedRetry[T any](r *http.Request) (bool, T) {
+	if cs.idemLockMilliSecs == 0 || !ck.OK(cs.Cache) {
+		return false, *new(T)
+	}
+	var idKey string
+	if idKey = r.Header.Get("Idempotency-Key"); idKey == "" {
+		return false, *new(T)
+	}
+
+	var value T
+	keyPrefix := strings.ReplaceAll(cs.ApplicationID, ":", "_")
+	cacheKey := keyPrefix + ":" + idKey
+
+	// Try to set the value of the idempotency key
+	// Return error if the idempotency key already exists (i.e., the request is unsolicited)
+	errSet := cs.Cache.SetCond(
+		cacheKey,
+		[]byte("processed"),
+		int(time.Duration(cs.idemLockMilliSecs)*time.Millisecond),
+		true,
+	)
+
+	// It is considered unsolicited when the idempotency key already exists (i.e., the request is unsolicited)
+	// It should only be set once since idempotent requests should not be retried
+	unSolicited := errSet != nil
+
+	// Try getting stored value for the idempotency key
+	// This will make the client think that the request was processed successfully, even if it was not
+	b := cs.Cache.Get(nil, cacheKey+"-value")
+	if len(b) == 0 {
+		return unSolicited, *new(T)
+	}
+	if err := json.Unmarshal(b, &value); err != nil {
+		return unSolicited, *new(T)
+	}
+	return unSolicited, value
 }

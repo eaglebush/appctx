@@ -57,3 +57,11 @@ func TokenHandling(th TokenHandlingInfo) ServiceOption {
 		return nil
 	}
 }
+
+// IdempotencyLockMilliSecs sets the idempotency lock in milliseconds
+func IdempotencyLockMilliSecs(secs int) ServiceOption {
+	return func(sc *ServiceContext) error {
+		sc.idemLockMilliSecs = secs
+		return nil
+	}
+}
